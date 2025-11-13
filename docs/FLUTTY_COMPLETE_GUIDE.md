@@ -129,9 +129,9 @@ This is the comprehensive, combined guide for the Flutty AI Flutter App Builder 
 
 ```typescript
 function selectModel(complexity: number, urgency: 'high' | 'low'): string {
-  // Gemini 2.5 Flash: Fast, cost-effective ($0.10/1M input)
-  if (urgency === 'high' || complexity < 7) {
-    return 'gemini-2.5-flash'
+  // Ultra-cheap option for simple tasks (must check first)
+  if (complexity < 4 && urgency === 'low') {
+    return 'gemini-2.5-flash-lite'
   }
   
   // Gemini 2.5 Pro: Advanced reasoning ($1.00/1M input)
@@ -139,9 +139,9 @@ function selectModel(complexity: number, urgency: 'high' | 'low'): string {
     return 'gemini-2.5-pro'
   }
   
-  // Ultra-cheap option for simple tasks
-  if (complexity < 4) {
-    return 'gemini-2.5-flash-lite'
+  // Gemini 2.5 Flash: Fast, cost-effective ($0.10/1M input)
+  if (urgency === 'high' || complexity < 7) {
+    return 'gemini-2.5-flash'
   }
   
   return 'gemini-2.5-flash' // Default
