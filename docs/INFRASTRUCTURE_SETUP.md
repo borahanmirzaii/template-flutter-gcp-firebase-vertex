@@ -164,7 +164,7 @@ You'll have a **functions repo** (Node 20 + TypeScript) with:
 
 - `generateApp` (HTTP callable / HTTPS)
   - Input: `{ prompt, userId }`
-  - Orchestrates: calls Genkit flow `generateFlutterApp`
+  - Orchestrates: calls Vercel AI SDK multi-agent workflow `generateFlutterApp`
 - `getProjectStatus`
 - `getBuildDownloadUrl`
 - `webhooks/cloudBuildStatus`
