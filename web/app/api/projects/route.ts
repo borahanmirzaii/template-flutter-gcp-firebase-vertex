@@ -1,25 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getFirestore } from 'firebase-admin/firestore';
-import { initializeApp, getApps } from 'firebase-admin/app';
+import { getAdminFirestore } from '@/lib/firebase-admin';
+import { requireAuth } from '@/lib/auth-server';
 
-if (!getApps().length) {
-  initializeApp();
-}
-
-const db = getFirestore();
+const db = getAdminFirestore();
 
 // GET /api/projects - List user's projects
 export async function GET(req: NextRequest) {
   try {
-    // Get user ID from auth (you'll implement this based on your auth setup)
-    const userId = req.headers.get('x-user-id');
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const user = await requireAuth(req);
 
     const projectsSnapshot = await db
       .collection('projects')
-      .where('userId', '==', userId)
+      .where('userId', '==', user.uid)
       .orderBy('createdAt', 'desc')
       .limit(50)
       .get();
@@ -39,16 +31,13 @@ export async function GET(req: NextRequest) {
 // POST /api/projects - Create new project
 export async function POST(req: NextRequest) {
   try {
-    const userId = req.headers.get('x-user-id');
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const user = await requireAuth(req);
 
     const { name, description } = await req.json();
 
     const projectRef = db.collection('projects').doc();
     await projectRef.set({
-      userId,
+      userId: user.uid,
       name,
       description,
       status: 'draft',

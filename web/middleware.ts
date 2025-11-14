@@ -7,11 +7,16 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 // Protected routes that require authentication
-const protectedRoutes = ['/dashboard', '/projects'];
+const protectedRoutes = ['/dashboard', '/projects', '/settings'];
 const authRoutes = ['/login', '/signup'];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  
+  // Skip middleware for API routes (they handle auth themselves)
+  if (pathname.startsWith('/api/')) {
+    return NextResponse.next();
+  }
   
   // Get auth token from cookie or header
   const token = request.cookies.get('auth-token')?.value || 
