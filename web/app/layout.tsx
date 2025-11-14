@@ -1,12 +1,12 @@
-// Root Layout
-// Purpose: Root layout for Next.js app with providers
-// Effect: Wraps entire app with AuthProvider and theme support
+// Root Layout with Theme Provider
+// Purpose: Root layout for Next.js app with all providers
+// Effect: Wraps entire app with AuthProvider, ThemeProvider, and ErrorBoundary
 // Decision: Use App Router with client-side providers
 
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
-import { AuthProvider } from '@/contexts/auth-context';
+import { Providers } from '@/components/providers';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -21,9 +21,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className={inter.className}>
-        <AuthProvider>{children}</AuthProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

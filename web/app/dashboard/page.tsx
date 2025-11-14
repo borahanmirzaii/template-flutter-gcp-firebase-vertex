@@ -8,11 +8,14 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/auth-context';
+import { doc, onSnapshot, collection, query, where, orderBy } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { getUserProjects } from '@/lib/dataconnect';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { LoadingSpinner } from '@/components/loading';
 import Link from 'next/link';
-import type { Project } from '@/lib/dataconnect';
+import type { Project } from '@/lib/types';
 
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -28,24 +31,71 @@ export default function DashboardPage() {
 
     if (user) {
       loadProjects();
+      setupRealtimeListener();
     }
   }, [user, authLoading, router]);
 
   async function loadProjects() {
+    if (!user) return;
+    
     try {
       const userProjects = await getUserProjects(20, 0);
-      setProjects(userProjects);
+      // Filter by user_id for now (until Data Connect filters are set up)
+      const filteredProjects = userProjects.filter(p => p.user_id === user.uid);
+      setProjects(filteredProjects);
+      setLoading(false);
     } catch (error) {
       console.error('Failed to load projects:', error);
-    } finally {
       setLoading(false);
     }
+  }
+
+  function setupRealtimeListener() {
+    if (!user) return;
+
+    // Listen to real-time project status updates from Firestore
+    const projectsRef = collection(db, 'projects');
+    const q = query(
+      projectsRef,
+      where('userId', '==', user.uid),
+      orderBy('createdAt', 'desc')
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === 'added' || change.type === 'modified') {
+            const projectData = { id: change.doc.id, ...change.doc.data() } as Project;
+            setProjects((prev) => {
+              const existing = prev.findIndex((p) => p.id === projectData.id);
+              if (existing >= 0) {
+                // Update existing project
+                const updated = [...prev];
+                updated[existing] = projectData;
+                return updated;
+              } else {
+                // Add new project
+                return [projectData, ...prev];
+              }
+            });
+          } else if (change.type === 'removed') {
+            setProjects((prev) => prev.filter((p) => p.id !== change.doc.id));
+          }
+        });
+      },
+      (error) => {
+        console.error('Realtime listener error:', error);
+      }
+    );
+
+    return () => unsubscribe();
   }
 
   if (authLoading || loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        <LoadingSpinner size="lg" />
       </div>
     );
   }
@@ -99,7 +149,7 @@ export default function DashboardPage() {
                     {project.description}
                   </p>
                 )}
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between mt-4">
                   <span
                     className={`inline-block px-2 py-1 text-xs rounded ${getStatusColor(
                       project.status
@@ -107,6 +157,9 @@ export default function DashboardPage() {
                   >
                     {project.status.replace('_', ' ')}
                   </span>
+                  {(project.status === 'GENERATING' || project.status === 'BUILDING') && (
+                    <div className="animate-pulse h-2 w-2 bg-blue-500 rounded-full"></div>
+                  )}
                   <span className="text-xs text-muted-foreground">
                     {new Date(project.created_at).toLocaleDateString()}
                   </span>
