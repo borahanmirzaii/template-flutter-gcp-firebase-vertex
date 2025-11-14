@@ -1,20 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getFirestore } from 'firebase-admin/firestore';
-import { initializeApp, getApps } from 'firebase-admin/app';
+import { getAdminFirestore } from '@/lib/firebase-admin';
+import { requireAuth } from '@/lib/auth-server';
 
-if (!getApps().length) {
-  initializeApp();
-}
-
-const db = getFirestore();
+const db = getAdminFirestore();
 
 // GET /api/files?projectId=xxx - List files for a project
 export async function GET(req: NextRequest) {
   try {
-    const userId = req.headers.get('x-user-id');
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const user = await requireAuth(req);
 
     const { searchParams } = new URL(req.url);
     const projectId = searchParams.get('projectId');
@@ -30,7 +23,7 @@ export async function GET(req: NextRequest) {
     }
 
     const projectData = projectDoc.data()!;
-    if (projectData.userId !== userId) {
+    if (projectData.userId !== user.uid) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -55,13 +48,10 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// GET /api/files/[fileId] - Get specific file content
+// POST /api/files - Get specific file content
 export async function POST(req: NextRequest) {
   try {
-    const userId = req.headers.get('x-user-id');
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const user = await requireAuth(req);
 
     const { fileId } = await req.json();
 
@@ -79,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     // Verify file belongs to user's project
     const projectDoc = await db.collection('projects').doc(fileData.projectId).get();
-    if (!projectDoc.exists || projectDoc.data()!.userId !== userId) {
+    if (!projectDoc.exists || projectDoc.data()!.userId !== user.uid) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

@@ -4,36 +4,52 @@
 // Decision: Use Firebase Admin for auth verification, zod for validation
 
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyIdToken } from '@/lib/firebase-admin';
-import { getUserProjects, createNewProject } from '@/lib/dataconnect';
-import { projectSchema } from '@/lib/validations';
-import { handleApiError } from '@/lib/error-handler';
+import { getAdminFirestore } from '@/lib/firebase-admin';
+import { requireAuth } from '@/lib/auth-server';
+import { z } from 'zod';
+
+const db = getAdminFirestore();
+
+const CreateProjectSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().max(500).optional(),
+  userInput: z.string().min(10),
+});
 
 // GET /api/projects - List user's projects
 export async function GET(req: NextRequest) {
   try {
-    // Verify auth token
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader) {
+    const user = await requireAuth(req);
+
+    // Query projects for this user
+    const projectsSnapshot = await db
+      .collection('projects')
+      .where('userId', '==', user.uid)
+      .orderBy('createdAt', 'desc')
+      .limit(50)
+      .get();
+
+    const projects = projectsSnapshot.docs.map((doc) => ({
+      id: doc.id,
+      ...doc.data(),
+      createdAt: doc.data().createdAt?.toDate(),
+      updatedAt: doc.data().updatedAt?.toDate(),
+    }));
+
+    return NextResponse.json({
+      success: true,
+      projects,
+      count: projects.length,
+    });
+  } catch (error: any) {
+    if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const token = authHeader.replace('Bearer ', '');
-    const decodedToken = await verifyIdToken(token);
-    if (!decodedToken) {
-      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
-    }
-
-    // Fetch user's projects
-    const projects = await getUserProjects(50, 0);
-    const userProjects = projects.filter(p => p.user_id === decodedToken.uid);
-
-    return NextResponse.json({ projects: userProjects });
-  } catch (error: any) {
-    const appError = handleApiError(error);
+    console.error('Get projects error:', error);
     return NextResponse.json(
-      { error: appError.message },
-      { status: appError.statusCode || 500 }
+      { error: error.message || 'Internal server error' },
+      { status: 500 }
     );
   }
 }
@@ -41,44 +57,44 @@ export async function GET(req: NextRequest) {
 // POST /api/projects - Create new project
 export async function POST(req: NextRequest) {
   try {
-    // Verify auth token
-    const authHeader = req.headers.get('authorization');
-    if (!authHeader) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const user = await requireAuth(req);
 
-    const token = authHeader.replace('Bearer ', '');
-    const decodedToken = await verifyIdToken(token);
-    if (!decodedToken) {
-      return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
-    }
-
-    // Validate request body
     const body = await req.json();
-    const validated = projectSchema.parse(body);
+    const validated = CreateProjectSchema.parse(body);
 
-    // Create project
-    const project = await createNewProject(
-      validated.name,
-      validated.description,
-      validated.requirements,
-      decodedToken.uid
-    );
+    // Create project in Firestore
+    const projectRef = db.collection('projects').doc();
+    await projectRef.set({
+      userId: user.uid,
+      name: validated.name,
+      description: validated.description || '',
+      userInput: validated.userInput,
+      status: 'draft',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
-    return NextResponse.json({ project }, { status: 201 });
+    return NextResponse.json({
+      success: true,
+      projectId: projectRef.id,
+      message: 'Project created successfully',
+    });
   } catch (error: any) {
-    // Handle validation errors
-    if (error.name === 'ZodError') {
+    if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: 'Validation failed', details: error.errors },
         { status: 400 }
       );
     }
 
-    const appError = handleApiError(error);
+    if (error.message === 'Unauthorized') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    console.error('Create project error:', error);
     return NextResponse.json(
-      { error: appError.message },
-      { status: appError.statusCode || 500 }
+      { error: error.message || 'Internal server error' },
+      { status: 500 }
     );
   }
 }
