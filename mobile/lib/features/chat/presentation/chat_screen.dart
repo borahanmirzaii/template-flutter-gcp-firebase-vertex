@@ -25,7 +25,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final messages = ref.watch(chatProvider(widget.projectId));
+    final messages = ref.watch(chatControllerProvider(widget.projectId));
 
     return Column(
       children: [
@@ -49,7 +49,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   decoration: BoxDecoration(
                     color: isUser
                         ? Theme.of(context).colorScheme.primary
-                        : Theme.of(context).colorScheme.surfaceVariant,
+                        : Theme.of(context).colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
@@ -57,7 +57,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     style: TextStyle(
                       color: isUser
                           ? Theme.of(context).colorScheme.onPrimary
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                          : Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -71,7 +71,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             color: Theme.of(context).colorScheme.surface,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.1),
+                color: Colors.black.withValues(alpha: 0.1),
                 blurRadius: 4,
                 offset: const Offset(0, -2),
               ),
@@ -104,7 +104,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void _sendMessage() {
     if (_controller.text.trim().isEmpty) return;
 
-    ref.read(chatProvider(widget.projectId).notifier).sendMessage(
+    ref.read(chatControllerProvider(widget.projectId).notifier).sendMessage(
           _controller.text,
         );
 

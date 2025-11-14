@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../providers/project_provider.dart';
 
 class NewProjectScreen extends ConsumerStatefulWidget {
   const NewProjectScreen({super.key});
@@ -79,13 +80,33 @@ class _NewProjectScreenState extends ConsumerState<NewProjectScreen> {
 
     setState(() => _isLoading = true);
 
-    // TODO: Implement project creation
-    await Future.delayed(const Duration(seconds: 1));
+    try {
+      final projectId = await ref.read(projectControllerProvider.notifier).createProject(
+            name: _nameController.text.trim(),
+            description: _descriptionController.text.trim().isEmpty
+                ? null
+                : _descriptionController.text.trim(),
+          );
 
-    if (mounted) {
-      context.pop();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Project created successfully')),
+        );
+        context.pop();
+        // Navigate to project detail
+        context.push('/projects/$projectId');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to create project: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
-    setState(() => _isLoading = false);
   }
 }
 
