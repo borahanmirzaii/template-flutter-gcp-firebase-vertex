@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getFunctions } from 'firebase-admin/functions';
-import { initializeApp, getApps } from 'firebase-admin/app';
+import { getAdminFirestore } from '@/lib/firebase-admin';
 import { requireAuth } from '@/lib/auth-server';
-
-if (!getApps().length) {
-  initializeApp();
-}
 
 // GET /api/builds/[id] - Get build status and download URL
 export async function GET(
@@ -27,19 +23,42 @@ export async function GET(
       );
     }
 
+    // Verify project exists and user owns it
+    const db = getAdminFirestore();
+    const projectDoc = await db.collection('projects').doc(projectId).get();
+
+    if (!projectDoc.exists) {
+      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
+
+    const projectData = projectDoc.data()!;
+
+    if (projectData.userId !== user.uid) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     // Call Cloud Function to get build status
     const functions = getFunctions();
     const getProjectStatus = functions.httpsCallable('getProjectStatus');
 
-    const statusResult = await getProjectStatus({
-      projectId,
-      userId: user.uid,
-    });
-
-    const projectData = statusResult.data;
+    let projectStatusData: any;
+    try {
+      const statusResult = await getProjectStatus({
+        projectId,
+        userId: user.uid,
+      });
+      projectStatusData = statusResult.data;
+    } catch (error: any) {
+      // If Cloud Function fails, use Firestore data
+      projectStatusData = {
+        status: projectData.status,
+        buildStatus: projectData.buildStatus || 'UNKNOWN',
+        buildId: projectData.buildId,
+      };
+    }
 
     // If build is complete, get download URL
-    if (projectData.buildStatus === 'SUCCESS' && projectData.buildId === buildId) {
+    if (projectStatusData.buildStatus === 'SUCCESS' && projectStatusData.buildId === buildId) {
       const getBuildDownloadUrl = functions.httpsCallable('getBuildDownloadUrl');
 
       try {
@@ -50,22 +69,24 @@ export async function GET(
         });
 
         return NextResponse.json({
+          success: true,
           buildId,
           projectId,
-          status: projectData.status,
-          buildStatus: projectData.buildStatus,
+          status: projectStatusData.status,
+          buildStatus: projectStatusData.buildStatus,
           downloadUrl: downloadResult.data.downloadUrl,
           expiresAt: downloadResult.data.expiresAt,
-          buildLogs: projectData.buildLogs,
+          buildLogs: projectStatusData.buildLogs,
         });
       } catch (downloadError: any) {
         // Download URL might not be ready yet
         return NextResponse.json({
+          success: true,
           buildId,
           projectId,
-          status: projectData.status,
-          buildStatus: projectData.buildStatus,
-          buildLogs: projectData.buildLogs,
+          status: projectStatusData.status,
+          buildStatus: projectStatusData.buildStatus,
+          buildLogs: projectStatusData.buildLogs,
           downloadUrl: null,
           message: 'Download URL not yet available',
         });
@@ -74,11 +95,12 @@ export async function GET(
 
     // Build not complete or not found
     return NextResponse.json({
+      success: true,
       buildId,
       projectId,
-      status: projectData.status,
-      buildStatus: projectData.buildStatus || 'UNKNOWN',
-      buildLogs: projectData.buildLogs,
+      status: projectStatusData.status,
+      buildStatus: projectStatusData.buildStatus || 'UNKNOWN',
+      buildLogs: projectStatusData.buildLogs,
       downloadUrl: null,
     });
   } catch (error: any) {

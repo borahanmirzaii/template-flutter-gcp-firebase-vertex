@@ -1,17 +1,20 @@
 /**
  * Orchestrator Adapter for Cloud Functions
  * 
- * Adapts the web-based Orchestrator Agent to work in Cloud Functions environment
- * Uses Firebase Admin SDK instead of client SDK
+ * Calls the Next.js API endpoint to execute the Orchestrator Agent.
+ * This allows Cloud Functions to leverage the full Orchestrator Agent implementation
+ * without duplicating code.
  */
 
 import { getFirestore } from 'firebase-admin/firestore';
 import * as functions from 'firebase-functions/v2';
 import { GeneratedFile, GeneratedCode } from './agents';
 
+const NEXTJS_API_URL = process.env.NEXTJS_API_URL || 'http://localhost:3000';
+
 /**
- * Server-side orchestrator that uses Firebase Admin SDK
- * This is a simplified version that can be enhanced to use the full Orchestrator Agent
+ * Executes orchestration by calling the Next.js API endpoint
+ * Falls back to placeholder if API is unavailable
  */
 export async function executeOrchestration(
   userInput: string,
@@ -30,14 +33,77 @@ export async function executeOrchestration(
       updatedAt: new Date(),
     });
 
-    // TODO: Integrate with actual Orchestrator Agent from web/agents
-    // For now, this is a placeholder that will be replaced when we:
-    // 1. Extract Orchestrator to a shared package, OR
-    // 2. Call Orchestrator via HTTP endpoint, OR
-    // 3. Create a server-side compatible version
+    // Try to call Next.js API endpoint for orchestration
+    try {
+      const apiUrl = `${NEXTJS_API_URL}/api/generate`;
+      functions.logger.info('Calling Next.js API for orchestration', { apiUrl, projectId });
+
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          // Use internal service account token if available
+          'x-internal-request': 'true',
+        },
+        body: JSON.stringify({
+          projectId,
+          userInput,
+          useCloudFunction: false, // Direct execution to avoid circular calls
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`API call failed: ${response.status} ${response.statusText}`);
+      }
+
+      const result = await response.json();
+      
+      if (result.success) {
+        // Check if we have codegen results in the response
+        const codegenResult = result.results?.codegen;
+        
+        if (codegenResult && typeof codegenResult === 'object') {
+          // Convert codegen result to GeneratedCode format
+          const files: GeneratedFile[] = Object.entries(codegenResult).map(([path, content]) => ({
+            path,
+            content: String(content),
+            language: path.endsWith('.dart') ? 'dart' : 
+                     path.endsWith('.yaml') || path.endsWith('.yml') ? 'yaml' :
+                     path.endsWith('.json') ? 'json' : 'text',
+          }));
+
+          const generatedCode: GeneratedCode = {
+            files,
+            projectStructure: {},
+          };
+
+          functions.logger.info('Orchestration completed via API', {
+            projectId,
+            filesGenerated: files.length,
+          });
+
+          return generatedCode;
+        }
+        
+        // If no codegen result, check if we need to wait for completion
+        // For now, log and fall through to placeholder
+        functions.logger.warn('API call succeeded but no codegen result yet', { result });
+      }
+
+      // If API response doesn't have expected format, fall through to placeholder
+      functions.logger.warn('API response format unexpected, using fallback', { result });
+    } catch (apiError: any) {
+      functions.logger.warn('Failed to call Next.js API, using fallback', {
+        error: apiError.message,
+        projectId,
+      });
+      // Fall through to placeholder implementation
+    }
+
+    // Fallback: Placeholder implementation
+    // This should only be used if Next.js API is unavailable
+    functions.logger.info('Using fallback orchestration', { projectId });
     
-    // Placeholder: Return minimal structure
-    // In production, this should call the actual Orchestrator Agent
     const generatedCode: GeneratedCode = {
       files: [
         {
@@ -121,7 +187,7 @@ flutter:
       updatedAt: new Date(),
     });
 
-    functions.logger.info('Server-side orchestration completed', {
+    functions.logger.info('Fallback orchestration completed', {
       projectId,
       filesGenerated: generatedCode.files.length,
     });

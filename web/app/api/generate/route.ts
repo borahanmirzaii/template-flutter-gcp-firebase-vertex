@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { OrchestratorAgent } from '@/agents/orchestrator/orchestrator';
 import { z } from 'zod';
+import { checkRateLimit, getRateLimitHeaders } from '@/lib/rate-limit';
 
 const GenerateRequestSchema = z.object({
   projectId: z.string().min(1),
@@ -23,6 +24,25 @@ export async function POST(req: NextRequest) {
     const userId = req.headers.get('x-user-id');
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Rate limiting - stricter for generation endpoint
+    const rateLimit = checkRateLimit(`generate:${userId}`, {
+      windowMs: 60 * 1000, // 1 minute
+      maxRequests: 5, // 5 generations per minute
+    });
+
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        {
+          error: 'Rate limit exceeded',
+          message: 'Too many generation requests. Please wait before trying again.',
+        },
+        {
+          status: 429,
+          headers: getRateLimitHeaders(rateLimit.remaining, rateLimit.resetAt),
+        }
+      );
     }
 
     const body = await req.json();
@@ -60,18 +80,23 @@ export async function POST(req: NextRequest) {
     const workflowState = await orchestrator.execute(userInput);
 
     // Return workflow state
-    return NextResponse.json({
-      success: true,
-      projectId: workflowState.projectId,
-      status: workflowState.status,
-      progress: workflowState.progress,
-      currentAgent: workflowState.currentAgent,
-      errors: workflowState.errors,
-      results: {
-        codegen: workflowState.results.codegen?.data,
-        downloadUrl: workflowState.results.codegen?.data?.downloadUrl,
+    return NextResponse.json(
+      {
+        success: true,
+        projectId: workflowState.projectId,
+        status: workflowState.status,
+        progress: workflowState.progress,
+        currentAgent: workflowState.currentAgent,
+        errors: workflowState.errors,
+        results: {
+          codegen: workflowState.results.codegen?.data,
+          downloadUrl: workflowState.results.codegen?.data?.downloadUrl,
+        },
       },
-    });
+      {
+        headers: getRateLimitHeaders(rateLimit.remaining, rateLimit.resetAt),
+      }
+    );
   } catch (error: any) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
