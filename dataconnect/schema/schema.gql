@@ -1,74 +1,83 @@
 # Flutty Database Schema
-# Purpose: Define all database tables for Flutty platform (User, Project, GeneratedFile)
-# Effect: Creates PostgreSQL tables with GraphQL API and type-safe SDKs
-# Decision: Use Firebase Data Connect for managed PostgreSQL with GraphQL
+# Firebase Data Connect (PostgreSQL + GraphQL)
+# 
+# Design Decisions:
+# - User.id is String (not UUID) to match Firebase Auth UIDs
+# - ProjectStatus enum for type safety
+# - Cascade deletes for proper data cleanup
+# - Vector embeddings for RAG functionality
 
-# User Table
-# Stores user account information and authentication data
+enum ProjectStatus {
+  INITIALIZING
+  GATHERING_REQUIREMENTS
+  GENERATING
+  BUILDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
 type User @table(key: "id") {
-  id: UUID! @default(expr: "gen_random_uuid()")
+  # Primary key: Firebase Auth UID (String, not UUID)
+  id: String!
+  
+  # User profile
   email: String! @unique
   display_name: String
   photo_url: String
   plan: String! @default(value: "free")
+  
+  # Timestamps
   created_at: Timestamp! @default(expr: "request.time")
-
+  
   # Relations
   projects: [Project!] @relation
 }
 
-# Project Table
-# Stores Flutter app projects created by users
 type Project @table(key: "id") {
+  # Primary key
   id: UUID! @default(expr: "gen_random_uuid()")
-  user_id: UUID!
+  
+  # Foreign key: References User.id (String)
+  user_id: String!
+  
+  # Project details
   name: String!
   description: String
-  status: String! @default(value: "initializing")
+  status: ProjectStatus! @default(value: INITIALIZING)
   
   # JSON columns for flexible data
-  # blueprint: App architecture and structure
-  # requirements: User requirements and specifications
   blueprint: JSON
   requirements: JSON
-
+  
+  # Timestamps
   created_at: Timestamp! @default(expr: "request.time")
   updated_at: Timestamp! @default(expr: "request.time")
-
-  # Relations
-  user: User! @relation(fields: [user_id], references: [id])
-  files: [GeneratedFile!] @relation
+  
+  # Relations (with cascade delete)
+  user: User! @relation(fields: [user_id], references: [id], onDelete: CASCADE)
+  files: [GeneratedFile!] @relation(onDelete: CASCADE)
 }
 
-# GeneratedFile Table
-# Stores generated Flutter code files with vector embeddings for RAG
 type GeneratedFile @table(key: "id") {
+  # Primary key
   id: UUID! @default(expr: "gen_random_uuid()")
+  
+  # Foreign key
   project_id: UUID!
+  
+  # File details
   path: String!
   content: String!
-  language: String!
+  language: String!  # e.g., "dart", "yaml", "markdown", "json"
   
-  # Vector embedding for RAG (pgvector)
-  # 768 dimensions from text-embedding-004 model
-  # Enables similarity search for code retrieval
+  # Vector embedding for RAG (pgvector) - 768 dimensions from text-embedding-004
+  # This enables similarity search for retrieving similar code
   embedding: Vector(768)
-
+  
+  # Timestamps
   created_at: Timestamp! @default(expr: "request.time")
-
-  # Relations
-  project: Project! @relation(fields: [project_id], references: [id])
+  
+  # Relations (with cascade delete)
+  project: Project! @relation(fields: [project_id], references: [id], onDelete: CASCADE)
 }
-
-# Indexes for Performance
-# These indexes are created automatically by Firebase Data Connect
-# but documented here for reference:
-#
-# CREATE INDEX idx_project_user_id ON project(user_id);
-# CREATE INDEX idx_project_status ON project(status);
-# CREATE INDEX idx_generated_file_project_id ON generated_file(project_id);
-#
-# pgvector index for similarity search (CRITICAL for RAG):
-# CREATE INDEX idx_generated_file_embedding ON generated_file
-#   USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
-

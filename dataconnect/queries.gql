@@ -1,14 +1,29 @@
 # Flutty Data Connect Queries
-# Purpose: Define GraphQL queries for data retrieval
-# Effect: Provides type-safe queries with authentication and filtering
-# Decision: Use @auth(level: USER) for user-scoped queries with request.auth.uid filtering
+# All queries require USER authentication level
+# All queries filter by request.auth.uid to ensure data isolation
 
-# List Projects Query
-# Get all projects for the authenticated user, ordered by creation date
-query ListProjects @auth(level: USER) {
+# Get current user's profile
+query GetCurrentUser @auth(level: USER) {
+  user(id: { expr: "request.auth.uid" }) {
+    id
+    email
+    display_name
+    photo_url
+    plan
+    created_at
+  }
+}
+
+# Get user's projects with pagination
+query ListProjects(
+  $limit: Int! = 20
+  $offset: Int! = 0
+) @auth(level: USER) {
   project_many(
     where: { user_id: { eq_expr: "request.auth.uid" } }
     orderBy: { created_at: DESC }
+    limit: $limit
+    offset: $offset
   ) {
     id
     name
@@ -19,9 +34,7 @@ query ListProjects @auth(level: USER) {
   }
 }
 
-# Get Project Query
-# Get a single project with all its generated files
-# Includes blueprint and requirements JSON data
+# Get single project with all files
 query GetProject($projectId: UUID!) @auth(level: USER) {
   project(
     id: $projectId
@@ -45,10 +58,8 @@ query GetProject($projectId: UUID!) @auth(level: USER) {
   }
 }
 
-# Search Similar Code Query (RAG)
-# Vector similarity search for finding similar code files
-# Uses pgvector COSINE distance metric for semantic similarity
-# Returns files ordered by similarity score
+# RAG: Vector similarity search for similar code
+# Uses pgvector cosine similarity to find code similar to the provided embedding
 query SearchSimilarCode(
   $embedding: Vector!
   $limit: Int! = 10
@@ -69,45 +80,10 @@ query SearchSimilarCode(
     path
     content
     language
+    similarity: embedding @distance(to: $embedding, metric: COSINE)
     project {
       id
       name
     }
-    # Calculate similarity score (0-1, higher = more similar)
-    similarity: embedding @distance(to: $embedding, metric: COSINE)
   }
 }
-
-# Get User Query
-# Get current authenticated user information
-query GetUser @auth(level: USER) {
-  user(
-    id: { expr: "request.auth.uid" }
-  ) {
-    id
-    email
-    display_name
-    photo_url
-    plan
-    created_at
-  }
-}
-
-# Get Project Files Query
-# Get all files for a specific project
-query GetProjectFiles($projectId: UUID!) @auth(level: USER) {
-  generatedFile_many(
-    where: {
-      project_id: { eq: $projectId }
-      project: { user_id: { eq_expr: "request.auth.uid" } }
-    }
-    orderBy: { path: ASC }
-  ) {
-    id
-    path
-    content
-    language
-    created_at
-  }
-}
-

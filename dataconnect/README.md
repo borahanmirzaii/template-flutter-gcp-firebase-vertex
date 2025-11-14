@@ -1,96 +1,110 @@
-# Flutty Database Schema - Firebase Data Connect
+# Flutty Database Schema
 
-Complete database schema implementation for Flutty platform using Firebase Data Connect (PostgreSQL + GraphQL).
+Firebase Data Connect schema for Flutty platform - AI-powered Flutter app generator.
+
+---
 
 ## Overview
 
-Firebase Data Connect provides:
-- **Managed PostgreSQL** database
-- **Auto-generated GraphQL APIs** from schema
-- **Type-safe SDKs** for TypeScript (Next.js) and Dart (Flutter)
-- **Built-in pgvector** for AI embeddings and RAG (Retrieval-Augmented Generation)
+This schema powers the Flutty platform, storing users, projects, and generated Flutter code files with vector embeddings for RAG (Retrieval-Augmented Generation).
+
+**Technology Stack**:
+- Firebase Data Connect (PostgreSQL 15 + GraphQL)
+- pgvector for vector similarity search
+- Auto-generated TypeScript SDK (Next.js)
+- Auto-generated Dart SDK (Flutter)
+
+---
 
 ## Schema Design
 
 ### Tables
 
-#### 1. User Table
-Stores user account information and authentication data.
+#### User
+Stores user accounts linked to Firebase Authentication.
 
-**Fields:**
-- `id` (UUID): Primary key, auto-generated
-- `email` (String): Unique email address
-- `display_name` (String): User's display name
-- `photo_url` (String): Profile photo URL
-- `plan` (String): Subscription plan (default: "free")
-- `created_at` (Timestamp): Account creation timestamp
+**Key Fields**:
+- `id`: String (Firebase Auth UID) - Primary key
+- `email`: String (unique)
+- `display_name`: String (optional)
+- `plan`: String (default: "free")
 
-**Relations:**
-- `projects`: One-to-many relationship with Project table
+**Design Decision**: `id` is `String` (not `UUID`) to directly match Firebase Auth UIDs, enabling seamless authentication integration.
 
-#### 2. Project Table
-Stores Flutter app projects created by users.
+#### Project
+Stores Flutter app generation projects.
 
-**Fields:**
-- `id` (UUID): Primary key, auto-generated
-- `user_id` (UUID): Foreign key to User table
-- `name` (String): Project name
-- `description` (String): Project description
-- `status` (String): Project status (default: "initializing")
-- `blueprint` (JSON): App architecture and structure
-- `requirements` (JSON): User requirements and specifications
-- `created_at` (Timestamp): Project creation timestamp
-- `updated_at` (Timestamp): Last update timestamp
+**Key Fields**:
+- `id`: UUID - Primary key
+- `user_id`: String - Foreign key to User.id
+- `name`: String
+- `status`: ProjectStatus enum
+- `blueprint`: JSON (flexible app structure)
+- `requirements`: JSON (user requirements)
 
-**Relations:**
-- `user`: Many-to-one relationship with User table
-- `files`: One-to-many relationship with GeneratedFile table
+**Status Values**:
+- `INITIALIZING` - Project just created
+- `GATHERING_REQUIREMENTS` - AI collecting requirements
+- `GENERATING` - AI generating code
+- `BUILDING` - Building Flutter app
+- `COMPLETED` - Project complete
+- `FAILED` - Generation failed
+- `CANCELLED` - User cancelled
 
-**Status Values:**
-- `initializing`: Project is being created
-- `generating`: Code generation in progress
-- `completed`: Project is ready
-- `failed`: Generation failed
-- `archived`: Project archived
+#### GeneratedFile
+Stores generated Flutter code files with vector embeddings.
 
-#### 3. GeneratedFile Table
-Stores generated Flutter code files with vector embeddings for RAG.
+**Key Fields**:
+- `id`: UUID - Primary key
+- `project_id`: UUID - Foreign key to Project.id
+- `path`: String (file path, e.g., "lib/main.dart")
+- `content`: String (file content)
+- `language`: String (e.g., "dart", "yaml", "markdown")
+- `embedding`: Vector(768) - Vector embedding for RAG
 
-**Fields:**
-- `id` (UUID): Primary key, auto-generated
-- `project_id` (UUID): Foreign key to Project table
-- `path` (String): File path (e.g., "lib/main.dart")
-- `content` (String): File content (code)
-- `language` (String): Programming language (e.g., "dart", "yaml")
-- `embedding` (Vector(768)): Vector embedding for RAG (from text-embedding-004)
-- `created_at` (Timestamp): File creation timestamp
+**Design Decision**: Vector embeddings enable similarity search to retrieve similar code patterns, improving AI code generation quality.
 
-**Relations:**
-- `project`: Many-to-one relationship with Project table
+---
 
-## Indexes
+## Relations
 
-Performance indexes are automatically created:
+All relations use **cascade delete**:
+- Deleting a User deletes all their Projects
+- Deleting a Project deletes all its GeneratedFiles
 
-1. **`idx_project_user_id`**: Index on `project.user_id` for fast user project queries
-2. **`idx_project_status`**: Index on `project.status` for filtering by status
-3. **`idx_generated_file_project_id`**: Index on `generated_file.project_id` for file lookups
-4. **`idx_generated_file_embedding`**: pgvector IVFFlat index for fast similarity search (CRITICAL for RAG)
+This ensures no orphaned data.
+
+---
 
 ## Queries
 
-### ListProjects
-Get all projects for the authenticated user, ordered by creation date.
+### GetCurrentUser
+Get current authenticated user's profile.
 
 ```graphql
-query ListProjects {
+query {
+  getCurrentUser {
+    id
+    email
+    display_name
+    plan
+  }
+}
+```
+
+### ListProjects
+Get user's projects with pagination.
+
+```graphql
+query ListProjects($limit: Int!, $offset: Int!) {
   project_many(
     where: { user_id: { eq_expr: "request.auth.uid" } }
     orderBy: { created_at: DESC }
+    limit: $limit
+    offset: $offset
   ) {
     id
     name
-    description
     status
     created_at
   }
@@ -98,29 +112,24 @@ query ListProjects {
 ```
 
 ### GetProject
-Get a single project with all its generated files.
+Get single project with all files.
 
 ```graphql
 query GetProject($projectId: UUID!) {
   project(id: $projectId) {
     id
     name
-    description
-    status
-    blueprint
-    requirements
     files {
       id
       path
       content
-      language
     }
   }
 }
 ```
 
-### SearchSimilarCode (RAG)
-Vector similarity search for finding similar code files.
+### SearchSimilarCode
+Vector similarity search for RAG.
 
 ```graphql
 query SearchSimilarCode($embedding: Vector!, $limit: Int!) {
@@ -136,24 +145,23 @@ query SearchSimilarCode($embedding: Vector!, $limit: Int!) {
     id
     path
     content
-    language
-    similarity: embedding @distance(to: $embedding, metric: COSINE)
+    similarity
   }
 }
 ```
 
+---
+
 ## Mutations
 
 ### CreateProject
-Create a new Flutter app project.
+Create a new project.
 
 ```graphql
 mutation CreateProject($name: String!, $description: String) {
   project_insert(data: {
-    user_id: { expr: "request.auth.uid" }
     name: $name
     description: $description
-    status: "initializing"
   }) {
     id
     name
@@ -162,11 +170,26 @@ mutation CreateProject($name: String!, $description: String) {
 }
 ```
 
-### UpdateProjectStatus
-Update project status.
+### UpdateProject
+Update project fields (name, description, requirements, blueprint).
 
 ```graphql
-mutation UpdateProjectStatus($projectId: UUID!, $status: String!) {
+mutation UpdateProject($projectId: UUID!, $name: String) {
+  project_update(
+    id: $projectId
+    data: { name: $name }
+  ) {
+    id
+    name
+  }
+}
+```
+
+### UpdateProjectStatus
+Update project status (for workflow transitions).
+
+```graphql
+mutation UpdateProjectStatus($projectId: UUID!, $status: ProjectStatus!) {
   project_update(
     id: $projectId
     data: { status: $status }
@@ -177,8 +200,19 @@ mutation UpdateProjectStatus($projectId: UUID!, $status: String!) {
 }
 ```
 
+### DeleteProject
+Delete a project (cascade deletes all files).
+
+```graphql
+mutation DeleteProject($projectId: UUID!) {
+  project_delete(id: $projectId) {
+    id
+  }
+}
+```
+
 ### SaveGeneratedFile
-Save a generated code file with optional vector embedding.
+Save a generated file with vector embedding.
 
 ```graphql
 mutation SaveGeneratedFile(
@@ -186,7 +220,7 @@ mutation SaveGeneratedFile(
   $path: String!
   $content: String!
   $language: String!
-  $embedding: Vector
+  $embedding: Vector!
 ) {
   generatedFile_insert(data: {
     project_id: $projectId
@@ -201,102 +235,151 @@ mutation SaveGeneratedFile(
 }
 ```
 
-## Authentication & Security
+### UpdateGeneratedFile
+Update a generated file.
 
-All queries and mutations use `@auth(level: USER)` for authentication.
+```graphql
+mutation UpdateGeneratedFile($fileId: UUID!, $content: String) {
+  generatedFile_update(
+    id: $fileId
+    data: { content: $content }
+  ) {
+    id
+  }
+}
+```
 
-**Security Rules:**
-- Users can only access their own projects (`user_id: { eq_expr: "request.auth.uid" }`)
-- All queries filter by authenticated user ID
-- No public read/write access
-- Vector search only returns files from user's own projects
+### DeleteGeneratedFile
+Delete a generated file.
 
-## Vector Embeddings (RAG)
+```graphql
+mutation DeleteGeneratedFile($fileId: UUID!) {
+  generatedFile_delete(id: $fileId) {
+    id
+  }
+}
+```
 
-### Embedding Model
-- **Model**: `text-embedding-004` (Google)
-- **Dimensions**: 768
-- **Metric**: COSINE similarity
-- **Index**: IVFFlat with 100 lists
+---
 
-### Usage Flow
-1. Generate embedding for user query using `text-embedding-004`
-2. Query `SearchSimilarCode` with embedding vector
-3. Retrieve similar code files ordered by similarity score
-4. Use retrieved code as context for AI code generation
+## Usage Examples
 
-### Example: Generating Embedding
+### TypeScript (Next.js)
+
+```typescript
+import { executeQuery } from 'firebase/data-connect';
+import { getCurrentUser, listProjects, createProject } from '@/lib/dataconnect';
+
+// Get current user
+const user = await executeQuery(getCurrentUser());
+console.log(user.data.user.email);
+
+// List projects with pagination
+const projects = await executeQuery(listProjects({ 
+  limit: 20, 
+  offset: 0 
+}));
+
+// Create project
+const newProject = await executeQuery(createProject({
+  name: 'My Todo App',
+  description: 'A simple todo app'
+}));
+```
+
+### Dart (Flutter)
+
+```dart
+import 'package:dataconnect/generated/dataconnect.dart';
+
+final conn = FirebaseDataConnect.instance;
+
+// Get current user
+final user = await conn.getCurrentUser().execute();
+print(user.data.user.email);
+
+// List projects
+final projects = await conn.listProjects(
+  limit: 20,
+  offset: 0,
+).execute();
+
+// Create project
+final project = await conn.createProject(
+  name: 'My Todo App',
+  description: 'A simple todo app',
+).execute();
+```
+
+---
+
+## Vector Search (RAG)
+
+Vector embeddings enable similarity search for retrieving similar code patterns.
+
+### Generating Embeddings
+
+Use Google's `text-embedding-004` model (768 dimensions):
 
 ```typescript
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const genAI = new GoogleGenerativeAI(apiKey);
 const model = genAI.getGenerativeModel({ model: 'text-embedding-004' });
 
 const result = await model.embedContent('create login screen');
 const embedding = result.embedding.values; // 768-dimensional vector
 ```
 
-## SDK Generation
+### Searching Similar Code
 
-After deploying the schema, generate type-safe SDKs:
-
-### TypeScript SDK (Next.js)
-
-```bash
-firebase dataconnect:sdk:generate \
-  --connector=flutty-connector \
-  --language=typescript \
-  --output=web/lib/dataconnect
-```
-
-**Usage:**
 ```typescript
-import { executeQuery } from 'firebase/data-connect';
-import { getProject, createProject } from '@/lib/dataconnect';
-
-// Type-safe query
-const result = await executeQuery(getProject({ 
-  projectId: 'xxx' 
+const similar = await executeQuery(searchSimilarCode({
+  embedding: embedding,
+  limit: 5
 }));
-console.log(result.data.project.name); // TypeScript knows types!
+
+// Results sorted by similarity (cosine distance)
+similar.data.generatedFile_many.forEach(file => {
+  console.log(file.path, file.similarity);
+});
 ```
 
-### Dart SDK (Flutter)
+---
+
+## Migrations
+
+### Applying Indexes
+
+After deploying the schema, apply indexes:
 
 ```bash
-firebase dataconnect:sdk:generate \
-  --connector=flutty-connector \
-  --language=dart \
-  --output=mobile/lib/dataconnect
+# Connect to PostgreSQL instance
+psql -h flutty-dc-sql -U postgres -d flutty-dc-sql
+
+# Run migration
+\i dataconnect/migrations/001_initial_indexes.sql
 ```
 
-**Usage:**
-```dart
-import 'package:dataconnect/generated/dataconnect.dart';
+### Vector Index
 
-final conn = FirebaseDataConnect.instance;
+The vector index (`idx_generated_file_embedding`) requires data before creation:
 
-// Type-safe query
-final result = await conn.getProject(projectId: projectId).execute();
-print(result.data.project.name); // Dart knows types!
-```
+1. Wait until you have 1000+ files with embeddings
+2. Uncomment the vector index creation in `001_initial_indexes.sql`
+3. Run the migration
+
+**Why wait?**: ivfflat indexes work better with sufficient data.
+
+---
 
 ## Deployment
-
-### Prerequisites
-1. Firebase Data Connect instance created (`flutty-dc-sql`)
-2. Firebase Data Connect backend created (`flutty-core`)
-3. Firebase CLI installed and authenticated
 
 ### Deploy Schema
 
 ```bash
-# Navigate to dataconnect directory
-cd dataconnect
-
-# Deploy schema
-firebase dataconnect:deploy
+# Deploy schema to Firebase Data Connect
+firebase dataconnect:deploy --project=gen-lang-client-0847021877
 
 # Verify deployment
 firebase dataconnect:info
@@ -304,40 +387,43 @@ firebase dataconnect:info
 
 ### Generate SDKs
 
+After deployment, generate type-safe SDKs:
+
 ```bash
-# Generate TypeScript SDK
+# TypeScript SDK (Next.js)
 firebase dataconnect:sdk:generate \
   --connector=flutty-connector \
   --language=typescript \
-  --output=../web/lib/dataconnect
+  --output=web/lib/dataconnect
 
-# Generate Dart SDK
+# Dart SDK (Flutter)
 firebase dataconnect:sdk:generate \
   --connector=flutty-connector \
   --language=dart \
-  --output=../mobile/lib/dataconnect
+  --output=mobile/lib/dataconnect
 ```
+
+---
 
 ## Testing
 
 ### Test in Firebase Console
 
 1. Navigate to Firebase Console > Data Connect > Query Editor
-2. Run test queries:
+2. Test queries:
 
 ```graphql
-# Test user query
+# Test GetCurrentUser
 query {
-  user_many {
+  getCurrentUser {
     id
     email
-    display_name
   }
 }
 
-# Test project query
-query {
-  project_many {
+# Test CreateProject
+mutation {
+  createProject(name: "Test Project") {
     id
     name
     status
@@ -345,62 +431,116 @@ query {
 }
 ```
 
-### Test with SDK
+---
+
+## Common Patterns
+
+### Pagination
+
+Always use pagination for list queries:
 
 ```typescript
-// Test in Next.js
-import { executeQuery } from 'firebase/data-connect';
-import { listProjects } from '@/lib/dataconnect';
+const PAGE_SIZE = 20;
+let offset = 0;
+let hasMore = true;
 
-const result = await executeQuery(listProjects());
-console.log(result.data.project_many);
+while (hasMore) {
+  const result = await executeQuery(listProjects({
+    limit: PAGE_SIZE,
+    offset: offset
+  }));
+  
+  // Process projects
+  result.data.project_many.forEach(project => {
+    // ...
+  });
+  
+  hasMore = result.data.project_many.length === PAGE_SIZE;
+  offset += PAGE_SIZE;
+}
 ```
 
-## Performance Considerations
+### Error Handling
 
-1. **Indexes**: All foreign keys and frequently filtered fields are indexed
-2. **Vector Search**: IVFFlat index enables fast similarity search (milliseconds)
-3. **JSON Fields**: Use JSON for flexible schema (blueprint, requirements)
-4. **Pagination**: Use `limit` parameter for large result sets
-5. **Caching**: Consider caching frequently accessed projects
+```typescript
+try {
+  const result = await executeQuery(getProject({ projectId }));
+  
+  if (result.error) {
+    console.error('Query error:', result.error);
+    return;
+  }
+  
+  console.log(result.data.project.name);
+} catch (error) {
+  console.error('Execution error:', error);
+}
+```
 
-## Migration Strategy
-
-When schema changes:
-1. Update `schema/schema.gql`
-2. Deploy: `firebase dataconnect:deploy`
-3. Regenerate SDKs
-4. Update application code to match new schema
+---
 
 ## Troubleshooting
 
-### Schema Deployment Fails
-- Check Firebase Data Connect instance is created
-- Verify backend name matches `dataconnect.yaml`
-- Check authentication: `firebase login`
+### Issue: User ID Mismatch
+**Problem**: `request.auth.uid` doesn't match `User.id`  
+**Solution**: Ensure `User.id` is `String` (not `UUID`) to match Firebase Auth UIDs
 
-### SDK Generation Fails
-- Ensure schema is deployed first
-- Check connector ID matches `dataconnect.yaml`
-- Verify output directory exists
+### Issue: Vector Search Slow
+**Problem**: Vector similarity queries are slow  
+**Solution**: Ensure vector index is created (`idx_generated_file_embedding`)
 
-### Vector Search Slow
-- Ensure IVFFlat index is created
-- Check embedding dimensions match (768)
-- Consider increasing `lists` parameter in index
+### Issue: Cascade Delete Not Working
+**Problem**: Deleting user doesn't delete projects  
+**Solution**: Verify `onDelete: CASCADE` is set on relations
 
-## Next Steps
+### Issue: Pagination Not Working
+**Problem**: ListProjects returns all results  
+**Solution**: Ensure `limit` and `offset` parameters are provided
 
-After schema deployment:
-1. ✅ Generate TypeScript SDK for Next.js
-2. ✅ Generate Dart SDK for Flutter
-3. ✅ Integrate SDKs into applications
-4. ✅ Implement RAG search functionality
-5. ✅ Add more queries/mutations as needed
+---
 
-## References
+## Security
 
-- [Firebase Data Connect Documentation](https://firebase.google.com/docs/data-connect)
-- [pgvector Documentation](https://github.com/pgvector/pgvector)
-- [GraphQL Schema Reference](https://firebase.google.com/docs/data-connect/graphql-reference)
+All queries and mutations:
+- Require `@auth(level: USER)` authentication
+- Filter by `request.auth.uid` to ensure data isolation
+- Users can only access their own data
 
+**No public read/write access** - all operations require authentication.
+
+---
+
+## Performance
+
+### Indexes
+- Foreign keys indexed for join performance
+- Status indexed for filtering
+- Created_at indexed for sorting
+- Vector index for similarity search
+
+### Best Practices
+- Use pagination for list queries
+- Create vector index after sufficient data
+- Monitor query performance in Firebase Console
+- Use composite indexes for common query patterns
+
+---
+
+## Schema Version
+
+**Version**: 1.0.0  
+**Last Updated**: 2025-01-XX  
+**Compatible With**: Firebase Data Connect GA (April 2025)
+
+---
+
+## Support
+
+For issues or questions:
+1. Check Firebase Data Connect documentation
+2. Review query examples in this README
+3. Test queries in Firebase Console Query Editor
+
+---
+
+**Status**: ✅ Production Ready
