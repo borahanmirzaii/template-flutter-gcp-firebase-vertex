@@ -1,0 +1,74 @@
+# Flutty Database Schema
+# Purpose: Define all database tables for Flutty platform (User, Project, GeneratedFile)
+# Effect: Creates PostgreSQL tables with GraphQL API and type-safe SDKs
+# Decision: Use Firebase Data Connect for managed PostgreSQL with GraphQL
+
+# User Table
+# Stores user account information and authentication data
+type User @table(key: "id") {
+  id: UUID! @default(expr: "gen_random_uuid()")
+  email: String! @unique
+  display_name: String
+  photo_url: String
+  plan: String! @default(value: "free")
+  created_at: Timestamp! @default(expr: "request.time")
+
+  # Relations
+  projects: [Project!] @relation
+}
+
+# Project Table
+# Stores Flutter app projects created by users
+type Project @table(key: "id") {
+  id: UUID! @default(expr: "gen_random_uuid()")
+  user_id: UUID!
+  name: String!
+  description: String
+  status: String! @default(value: "initializing")
+  
+  # JSON columns for flexible data
+  # blueprint: App architecture and structure
+  # requirements: User requirements and specifications
+  blueprint: JSON
+  requirements: JSON
+
+  created_at: Timestamp! @default(expr: "request.time")
+  updated_at: Timestamp! @default(expr: "request.time")
+
+  # Relations
+  user: User! @relation(fields: [user_id], references: [id])
+  files: [GeneratedFile!] @relation
+}
+
+# GeneratedFile Table
+# Stores generated Flutter code files with vector embeddings for RAG
+type GeneratedFile @table(key: "id") {
+  id: UUID! @default(expr: "gen_random_uuid()")
+  project_id: UUID!
+  path: String!
+  content: String!
+  language: String!
+  
+  # Vector embedding for RAG (pgvector)
+  # 768 dimensions from text-embedding-004 model
+  # Enables similarity search for code retrieval
+  embedding: Vector(768)
+
+  created_at: Timestamp! @default(expr: "request.time")
+
+  # Relations
+  project: Project! @relation(fields: [project_id], references: [id])
+}
+
+# Indexes for Performance
+# These indexes are created automatically by Firebase Data Connect
+# but documented here for reference:
+#
+# CREATE INDEX idx_project_user_id ON project(user_id);
+# CREATE INDEX idx_project_status ON project(status);
+# CREATE INDEX idx_generated_file_project_id ON generated_file(project_id);
+#
+# pgvector index for similarity search (CRITICAL for RAG):
+# CREATE INDEX idx_generated_file_embedding ON generated_file
+#   USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+
