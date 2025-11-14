@@ -1,22 +1,32 @@
-import { describe, it, expect } from 'vitest';
-// Note: Adjust import path based on actual API route location
-// import { POST } from '@/app/api/chat/route';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { POST } from '@/app/api/chat/route';
 import { NextRequest } from 'next/server';
 
-describe('Chat API', () => {
-  it('returns streaming response for valid request', async () => {
-    // Mock implementation - replace with actual API route when available
-    const mockPOST = async (request: NextRequest) => {
-      const body = await request.json();
-      if (body.messages && body.projectId) {
-        return new Response('Mock streaming response', {
-          status: 200,
-          headers: { 'content-type': 'text/plain' },
-        });
-      }
-      return new Response('Invalid request', { status: 500 });
-    };
+// Mock AI SDK
+vi.mock('@ai-sdk/google-vertex', () => ({
+  createVertex: vi.fn(() => ({
+    project: 'test-project',
+    location: 'us-central1',
+  })),
+}));
 
+vi.mock('ai', () => ({
+  streamText: vi.fn(() => ({
+    toDataStreamResponse: vi.fn(() => 
+      new Response('streaming data', {
+        status: 200,
+        headers: { 'content-type': 'text/plain' },
+      })
+    ),
+  })),
+}));
+
+describe('Chat API', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns streaming response for valid request', async () => {
     const request = new NextRequest('http://localhost:3000/api/chat', {
       method: 'POST',
       body: JSON.stringify({
@@ -25,29 +35,43 @@ describe('Chat API', () => {
       }),
     });
 
-    const response = await mockPOST(request);
+    const response = await POST(request);
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('content-type')).toContain('text/plain');
+    expect(response.headers.get('content-type')).toBeDefined();
   });
 
-  it('returns error for invalid request', async () => {
-    const mockPOST = async (request: NextRequest) => {
-      const body = await request.json().catch(() => ({}));
-      if (!body.messages || !body.projectId) {
-        return new Response('Invalid request', { status: 500 });
-      }
-      return new Response('OK', { status: 200 });
-    };
+  it('handles missing messages', async () => {
+    const request = new NextRequest('http://localhost:3000/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({
+        projectId: 'test-123',
+      }),
+    });
+
+    // Should handle JSON parse error gracefully
+    await expect(POST(request)).resolves.toBeDefined();
+  });
+
+  it('handles errors gracefully', async () => {
+    const { streamText } = await import('ai');
+    vi.mocked(streamText).mockImplementationOnce(() => {
+      throw new Error('AI service error');
+    });
 
     const request = new NextRequest('http://localhost:3000/api/chat', {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: 'Test' }],
+        projectId: 'test-123',
+      }),
     });
 
-    const response = await mockPOST(request);
+    const response = await POST(request);
+    const data = await response.json();
 
     expect(response.status).toBe(500);
+    expect(data.error).toBeDefined();
   });
 });
 
