@@ -236,8 +236,8 @@ export function exportTrackingData(): string {
   return JSON.stringify({
     costTracking,
     metrics: Array.from(metrics.entries()).map(([name, metric]) => ({
-      agentName: name,
       ...metric,
+      agentName: name, // Overwrite agentName from metric with the key name
     })),
   }, null, 2);
 }
