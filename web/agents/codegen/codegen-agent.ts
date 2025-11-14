@@ -126,8 +126,21 @@ export async function execute(
       compressionOptions: { level: 6 },
     });
 
-    // TODO: Upload to Firebase Storage
-    // For now, return files without download URL
+    // Upload to Firebase Storage
+    let downloadUrl: string | undefined;
+    try {
+      const { ref, uploadBytes, getDownloadURL } = await import('firebase/storage');
+      const { storage } = await import('@/lib/firebase');
+      
+      const timestamp = Date.now();
+      const storageRef = ref(storage, `generated-apps/${projectName}-${timestamp}.zip`);
+      await uploadBytes(storageRef, zipBuffer);
+      downloadUrl = await getDownloadURL(storageRef);
+    } catch (error) {
+      console.warn('Failed to upload to Firebase Storage:', error);
+      // Continue without download URL
+    }
+
     const generatedFiles: GeneratedFile[] = Object.entries(finalFiles).map(([path, content]) => ({
       path,
       content,
@@ -141,6 +154,7 @@ export async function execute(
         name: projectName,
         version: '1.0.0',
       },
+      downloadUrl,
       fileCount: generatedFiles.length,
     };
 

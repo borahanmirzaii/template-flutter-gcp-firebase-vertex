@@ -21,8 +21,7 @@ module.exports = {
     '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     'no-console': ['warn', { allow: ['warn', 'error'] }],
     '@typescript-eslint/explicit-function-return-type': 'off',
-    '@typescript-eslint/no-non-null-assertion': 'warn',
+    '@typescript-eslint/no-floating-promises': 'error',
   },
-  ignorePatterns: ['lib/', 'node_modules/', '*.config.js'],
+  ignorePatterns: ['lib/', 'node_modules/', '__tests__/'],
 };
-

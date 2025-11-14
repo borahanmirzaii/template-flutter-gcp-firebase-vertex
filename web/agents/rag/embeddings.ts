@@ -13,14 +13,12 @@ import { VertexAI } from '@google-cloud/vertexai';
  * @param text - Text to generate embedding for
  * @returns 768-dimensional embedding vector
  */
+import { getGcpProjectId, getGcpLocation } from '../lib/env';
+
 export async function generateEmbedding(text: string): Promise<number[]> {
   try {
-    const projectId = process.env.GCP_PROJECT_ID || process.env.NEXT_PUBLIC_GCP_PROJECT_ID;
-    const location = process.env.GCP_LOCATION || 'us-central1';
-
-    if (!projectId) {
-      throw new Error('GCP_PROJECT_ID environment variable is required');
-    }
+    const projectId = getGcpProjectId();
+    const location = getGcpLocation();
 
     const vertexAI = new VertexAI({
       project: projectId,
