@@ -1,0 +1,19 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Generated code bucket
+    match /flutty-generated-code/{projectId}/{allPaths=**} {
+      allow read: if request.auth != null && 
+        firestore.get(/databases/(default)/documents/projects/$(projectId)).data.userId == request.auth.uid;
+      allow write: if false; // Only Cloud Functions can write
+    }
+    
+    // Build artifacts bucket
+    match /flutty-builds/{projectId}/{allPaths=**} {
+      allow read: if request.auth != null && 
+        firestore.get(/databases/(default)/documents/projects/$(projectId)).data.userId == request.auth.uid;
+      allow write: if false; // Only Cloud Build can write
+    }
+  }
+}
+
