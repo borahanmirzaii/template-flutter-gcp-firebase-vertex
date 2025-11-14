@@ -1,0 +1,104 @@
+# Cloud Build Configuration for Flutter App Building
+# Purpose: Build Flutter apps (Android/iOS) from source code
+# Effect: Enables automated Flutter app builds in GCP Cloud Build
+# Decision: Use Cloud Build with Flutter Docker image for consistent builds
+
+steps:
+  # Step 1: Clone Flutter SDK
+  - name: 'gcr.io/cloud-builders/git'
+    id: 'clone-flutter'
+    args:
+      - 'clone'
+      - '--depth'
+      - '1'
+      - '--branch'
+      - 'stable'
+      - 'https://github.com/flutter/flutter.git'
+      - '/workspace/flutter'
+    waitFor: ['-']
+
+  # Step 2: Download source code from Storage
+  - name: 'gcr.io/cloud-builders/gsutil'
+    id: 'download-source'
+    args:
+      - 'cp'
+      - 'gs://${PROJECT_ID}-apps/${_PROJECT_ID}/source.zip'
+      - '/workspace/source.zip'
+    waitFor: ['-']
+
+  # Step 3: Extract source code
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'extract-source'
+    args:
+      - 'run'
+      - '--rm'
+      - '-v'
+      - '/workspace:/workspace'
+      - 'alpine:latest'
+      - 'sh'
+      - '-c'
+      - 'cd /workspace && unzip -q source.zip -d app && rm source.zip'
+    waitFor: ['download-source']
+
+  # Step 4: Setup Flutter environment
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'setup-flutter'
+    args:
+      - 'run'
+      - '--rm'
+      - '-v'
+      - '/workspace:/workspace'
+      - '-w'
+      - '/workspace/app'
+      - 'cirrusci/flutter:stable'
+      - 'sh'
+      - '-c'
+      - |
+        flutter doctor
+        flutter pub get
+    waitFor: ['extract-source']
+
+  # Step 5: Build Flutter app
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-flutter'
+    args:
+      - 'run'
+      - '--rm'
+      - '-v'
+      - '/workspace:/workspace'
+      - '-w'
+      - '/workspace/app'
+      - 'cirrusci/flutter:stable'
+      - 'flutter'
+      - 'build'
+      - '${_PLATFORM}'
+      - '--release'
+    waitFor: ['setup-flutter']
+
+  # Step 6: Upload build artifacts to Storage
+  - name: 'gcr.io/cloud-builders/gsutil'
+    id: 'upload-artifacts'
+    args:
+      - '-m'
+      - 'cp'
+      - '-r'
+      - '/workspace/app/build/${_PLATFORM}/*'
+      - 'gs://${PROJECT_ID}-apps/${_PROJECT_ID}/builds/${_PLATFORM}/${BUILD_ID}/'
+    waitFor: ['build-flutter']
+
+# Substitutions (default values - override when triggering)
+substitutions:
+  _PROJECT_ID: 'example-project-id'
+  _PLATFORM: 'android'  # Options: 'android', 'ios', 'web'
+
+# Build options
+options:
+  machineType: 'N1_HIGHCPU_8'  # High CPU for faster builds
+  timeout: '1200s'  # 20 minutes timeout
+  logging: CLOUD_LOGGING_ONLY
+
+# Tags for build tracking
+tags:
+  - 'flutter-build'
+  - '${_PLATFORM}'
+
