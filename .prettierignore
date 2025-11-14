@@ -1,0 +1,14 @@
+node_modules/
+.next/
+lib/
+coverage/
+dist/
+build/
+*.lock
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+.firebase/
+.firebaserc
+firebase.json
+
