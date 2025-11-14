@@ -1,0 +1,153 @@
+# Flutty Data Connect Mutations
+# Purpose: Define GraphQL mutations for data modification
+# Effect: Provides type-safe mutations with authentication and validation
+# Decision: Use @auth(level: USER) for user-scoped mutations with request.auth.uid
+
+# Create Project Mutation
+# Create a new Flutter app project for the authenticated user
+mutation CreateProject(
+  $name: String!
+  $description: String
+  $requirements: JSON
+) @auth(level: USER) {
+  project_insert(data: {
+    user_id: { expr: "request.auth.uid" }
+    name: $name
+    description: $description
+    requirements: $requirements
+    status: "initializing"
+  }) {
+    id
+    name
+    description
+    status
+    created_at
+  }
+}
+
+# Update Project Status Mutation
+# Update project status (e.g., "initializing" -> "generating" -> "completed")
+mutation UpdateProjectStatus(
+  $projectId: UUID!
+  $status: String!
+) @auth(level: USER) {
+  project_update(
+    id: $projectId
+    where: { user_id: { eq_expr: "request.auth.uid" } }
+    data: { 
+      status: $status
+      updated_at: { expr: "request.time" }
+    }
+  ) {
+    id
+    status
+    updated_at
+  }
+}
+
+# Update Project Mutation
+# Update project name, description, blueprint, or requirements
+mutation UpdateProject(
+  $projectId: UUID!
+  $name: String
+  $description: String
+  $blueprint: JSON
+  $requirements: JSON
+) @auth(level: USER) {
+  project_update(
+    id: $projectId
+    where: { user_id: { eq_expr: "request.auth.uid" } }
+    data: {
+      name: $name
+      description: $description
+      blueprint: $blueprint
+      requirements: $requirements
+      updated_at: { expr: "request.time" }
+    }
+  ) {
+    id
+    name
+    description
+    blueprint
+    requirements
+    updated_at
+  }
+}
+
+# Save Generated File Mutation
+# Save a generated code file with optional vector embedding for RAG
+# Embedding should be generated using text-embedding-004 model (768 dimensions)
+mutation SaveGeneratedFile(
+  $projectId: UUID!
+  $path: String!
+  $content: String!
+  $language: String!
+  $embedding: Vector
+) @auth(level: USER) {
+  generatedFile_insert(data: {
+    project_id: $projectId
+    path: $path
+    content: $content
+    language: $language
+    embedding: $embedding
+  }) {
+    id
+    path
+    language
+    created_at
+  }
+}
+
+# Save Multiple Generated Files Mutation
+# Batch insert multiple files at once (more efficient than individual inserts)
+mutation SaveGeneratedFiles(
+  $projectId: UUID!
+  $files: [GeneratedFileInput!]!
+) @auth(level: USER) {
+  generatedFile_insertMany(data: $files) {
+    id
+    path
+  }
+}
+
+# Delete Project Mutation
+# Delete a project and all its associated files
+mutation DeleteProject($projectId: UUID!) @auth(level: USER) {
+  project_delete(
+    id: $projectId
+    where: { user_id: { eq_expr: "request.auth.uid" } }
+  ) {
+    id
+  }
+}
+
+# Delete Generated File Mutation
+# Delete a single generated file
+mutation DeleteGeneratedFile($fileId: UUID!) @auth(level: USER) {
+  generatedFile_delete(
+    id: $fileId
+    where: { project: { user_id: { eq_expr: "request.auth.uid" } } }
+  ) {
+    id
+  }
+}
+
+# Update User Mutation
+# Update user profile information
+mutation UpdateUser(
+  $display_name: String
+  $photo_url: String
+) @auth(level: USER) {
+  user_update(
+    id: { expr: "request.auth.uid" }
+    data: {
+      display_name: $display_name
+      photo_url: $photo_url
+    }
+  ) {
+    id
+    display_name
+    photo_url
+  }
+}
+
