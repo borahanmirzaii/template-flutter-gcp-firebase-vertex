@@ -1,4 +1,4 @@
-# Project Configuration: gen-lang-client-0847021877
+now create # Project Configuration: gen-lang-client-0847021877
 
 This document contains the current GCP and Firebase configuration for the active project used in this repository.
 
