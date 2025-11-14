@@ -7,7 +7,6 @@
 
 import { Component, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { logError } from '@/lib/error-handler';
 
 interface Props {
   children: ReactNode;
@@ -30,10 +29,15 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    // Log error to Cloud Logging
-    logError(error, {
-      componentStack: errorInfo.componentStack,
-    });
+    // Log error to console (Cloud Logging is server-side only)
+    console.error('Error caught by ErrorBoundary:', error, errorInfo);
+    
+    // In production, you might want to send this to an error reporting service
+    // For client-side errors, consider using a service like Sentry
+    if (process.env.NODE_ENV === 'production') {
+      // TODO: Integrate client-side error reporting (e.g., Sentry)
+      // logErrorToSentry(error, errorInfo);
+    }
   }
 
   render() {

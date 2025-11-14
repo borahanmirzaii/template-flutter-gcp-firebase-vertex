@@ -17,11 +17,11 @@ const UpdateProjectSchema = z.object({
  */
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: projectId } = await params;
   try {
     const user = await requireAuth(req);
-    const projectId = params.id;
 
     const projectDoc = await db.collection('projects').doc(projectId).get();
 
@@ -66,11 +66,11 @@ export async function GET(
  */
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: projectId } = await params;
   try {
     const user = await requireAuth(req);
-    const projectId = params.id;
 
     // Verify project exists and user owns it
     const projectDoc = await db.collection('projects').doc(projectId).get();
@@ -146,11 +146,11 @@ export async function PATCH(
  */
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: projectId } = await params;
   try {
     const user = await requireAuth(req);
-    const projectId = params.id;
 
     // Verify project exists and user owns it
     const projectDoc = await db.collection('projects').doc(projectId).get();

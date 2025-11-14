@@ -6,11 +6,11 @@ import { requireAuth } from '@/lib/auth-server';
 // GET /api/builds/[id] - Get build status and download URL
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: buildId } = await params;
   try {
     const user = await requireAuth(req);
-    const buildId = params.id;
 
     // Get projectId from query params
     const { searchParams } = new URL(req.url);

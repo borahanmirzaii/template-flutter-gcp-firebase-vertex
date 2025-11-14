@@ -1,3 +1,8 @@
+// Tailwind CSS 4.0 Configuration
+// Purpose: Configure Tailwind CSS 4.0 with CSS custom properties
+// Effect: Theme uses CSS variables defined in globals.css
+// Decision: Tailwind 4.0 compatible config with CSS-first approach
+
 import type { Config } from 'tailwindcss'
 
 const config: Config = {
@@ -6,6 +11,7 @@ const config: Config = {
     './pages/**/*.{ts,tsx}',
     './components/**/*.{ts,tsx}',
     './app/**/*.{ts,tsx}',
+    './lib/**/*.{ts,tsx}',
   ],
   theme: {
     extend: {
@@ -51,8 +57,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require('tailwindcss-animate')],
+  plugins: [],
 }
 
 export default config
-

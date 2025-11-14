@@ -1,0 +1,23 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+# Pre-commit hook: Run build before committing
+# Purpose: Ensure code builds successfully before allowing commits
+# Effect: Prevents broken code from being committed
+# Decision: Run build check on every commit
+
+echo "🔨 Running build check before commit..."
+
+cd "$(dirname "$0")/.." || exit
+
+# Run build
+npm run build
+
+# Check if build succeeded
+if [ $? -ne 0 ]; then
+  echo "❌ Build failed! Please fix errors before committing."
+  exit 1
+fi
+
+echo "✅ Build successful! Proceeding with commit..."
+
