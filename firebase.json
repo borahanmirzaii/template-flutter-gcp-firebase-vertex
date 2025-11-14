@@ -15,6 +15,12 @@
   },
   "storage": {
     "rules": "storage.rules"
-  }
+  },
+  "dataconnect": [
+    {
+      "source": "dataconnect",
+      "serviceId": "flutty-core"
+    }
+  ]
 }
 
