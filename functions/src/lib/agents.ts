@@ -2,7 +2,7 @@
  * Agent Orchestration
  * 
  * Uses the Orchestrator Adapter to execute the full agent workflow.
- * The adapter handles communication with the Next.js API that hosts the agents.
+ * The adapter handles server-side orchestration with Firebase Admin SDK.
  */
 
 import { executeOrchestration } from './orchestrator-adapter';

@@ -1,11 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { OrchestratorAgent } from '@/agents/orchestrator/orchestrator';
+import { z } from 'zod';
+
+const GenerateRequestSchema = z.object({
+  projectId: z.string().min(1),
+  userInput: z.string().min(10),
+  useCloudFunction: z.boolean().optional().default(false),
+});
 
 /**
  * POST /api/generate
  * 
  * Triggers the AI agent workflow to generate a Flutter app.
- * Uses the Orchestrator Agent to coordinate all 13 agents.
+ * 
+ * Options:
+ * - useCloudFunction=true: Uses Cloud Function (recommended for production)
+ * - useCloudFunction=false: Uses Orchestrator Agent directly (for development)
  */
 export async function POST(req: NextRequest) {
   try {
@@ -14,28 +25,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { projectId, userInput } = await req.json();
+    const body = await req.json();
+    const validated = GenerateRequestSchema.parse(body);
+    const { projectId, userInput, useCloudFunction } = validated;
 
-    if (!projectId || !userInput) {
-      return NextResponse.json(
-        { error: 'Missing required fields: projectId, userInput' },
-        { status: 400 }
-      );
+    // Option 1: Use Cloud Function (recommended for production)
+    if (useCloudFunction) {
+      try {
+        const functions = getFunctions();
+        const generateApp = httpsCallable(functions, 'generateApp');
+
+        const result = await generateApp({
+          projectId,
+          userInput,
+          userId,
+        });
+
+        return NextResponse.json({
+          success: true,
+          ...result.data,
+        });
+      } catch (cfError: any) {
+        console.error('Cloud Function error:', cfError);
+        // Fallback to direct execution
+        console.log('Falling back to direct Orchestrator execution');
+      }
     }
 
-    // Validate user input
-    if (typeof userInput !== 'string' || userInput.trim().length === 0) {
-      return NextResponse.json(
-        { error: 'userInput must be a non-empty string' },
-        { status: 400 }
-      );
-    }
-
-    // Initialize Orchestrator Agent
+    // Option 2: Use Orchestrator Agent directly (development/fallback)
     const orchestrator = new OrchestratorAgent(projectId);
 
     // Execute workflow (this may take several minutes)
-    // Consider running this in a background job for production
+    // Note: For production, consider using Cloud Functions or background jobs
     const workflowState = await orchestrator.execute(userInput);
 
     // Return workflow state
@@ -52,6 +73,13 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        { error: 'Validation failed', details: error.errors },
+        { status: 400 }
+      );
+    }
+
     console.error('Generate API error:', error);
     return NextResponse.json(
       { 

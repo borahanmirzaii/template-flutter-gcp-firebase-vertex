@@ -13,7 +13,7 @@ import { GeneratedFile, GeneratedCode } from './agents';
  * Server-side orchestrator that uses Firebase Admin SDK
  * This is a simplified version that can be enhanced to use the full Orchestrator Agent
  */
-export async function orchestrateAgentsServer(
+export async function executeOrchestration(
   userInput: string,
   projectId: string
 ): Promise<GeneratedCode> {
