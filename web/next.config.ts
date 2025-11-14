@@ -4,14 +4,17 @@ const config: NextConfig = {
   // Turbopack is default in dev mode (5-10x faster)
   // No configuration needed for Turbopack
   
-  // React Compiler for automatic memoization
-  experimental: {
-    reactCompiler: true,
-  },
+  // React Compiler for automatic memoization (moved from experimental in Next.js 16)
+  reactCompiler: true,
   
   // Image optimization
   images: {
-    domains: ['firebasestorage.googleapis.com'],
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'firebasestorage.googleapis.com',
+      },
+    ],
     formats: ['image/avif', 'image/webp'],
   },
   
@@ -23,11 +26,6 @@ const config: NextConfig = {
   // TypeScript strict mode
   typescript: {
     ignoreBuildErrors: false,
-  },
-  
-  // ESLint
-  eslint: {
-    ignoreDuringBuilds: false,
   },
 };
 
