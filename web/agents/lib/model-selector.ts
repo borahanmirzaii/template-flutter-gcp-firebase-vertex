@@ -91,13 +91,22 @@ export function calculateCost(
 
   if (model === 'imagen-3') {
     // Imagen pricing is per image, not per token
-    return pricing.perImage * inputTokens; // inputTokens = image count
+    if ('perImage' in pricing) {
+      return pricing.perImage * inputTokens; // inputTokens = image count
+    }
+    // Fallback (should not happen for imagen-3)
+    return 0;
   }
 
-  const inputCost = (inputTokens / 1_000_000) * pricing.input;
-  const outputCost = (outputTokens / 1_000_000) * pricing.output;
-  
-  return inputCost + outputCost;
+  // For token-based models, ensure pricing has input/output properties
+  if ('input' in pricing && 'output' in pricing) {
+    const inputCost = (inputTokens / 1_000_000) * pricing.input;
+    const outputCost = (outputTokens / 1_000_000) * pricing.output;
+    return inputCost + outputCost;
+  }
+
+  // Fallback for unknown pricing structure
+  return 0;
 }
 
 /**
