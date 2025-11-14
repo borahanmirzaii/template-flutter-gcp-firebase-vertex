@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+echo "Running pre-push tests..."
+
+# Run unit tests
+cd web && npm run test || exit 1
+cd ../functions && npm run test || exit 1
+cd ../mobile && flutter test || exit 1
+
+echo "Pre-push tests passed!"
+

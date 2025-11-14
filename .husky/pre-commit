@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+echo "Running pre-commit checks..."
+
+# Run linters
+cd web && npm run lint || exit 1
+cd ../functions && npm run lint || exit 1
+cd ../mobile && flutter analyze || exit 1
+
+# Run formatters
+cd ../web && npm run format:check || exit 1
+cd ../mobile && dart format --set-exit-if-changed . || exit 1
+
+echo "Pre-commit checks passed!"
+
