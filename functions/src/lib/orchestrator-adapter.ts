@@ -56,7 +56,7 @@ export async function executeOrchestration(
         throw new Error(`API call failed: ${response.status} ${response.statusText}`);
       }
 
-      const result = await response.json();
+      const result = await response.json() as { success?: boolean; results?: { codegen?: Record<string, unknown> } };
       
       if (result.success) {
         // Check if we have codegen results in the response

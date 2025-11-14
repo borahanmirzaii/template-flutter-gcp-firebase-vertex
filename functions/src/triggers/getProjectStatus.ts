@@ -5,7 +5,7 @@ import * as functions from 'firebase-functions/v2';
 import { GetProjectStatusRequestSchema, validateRequest } from '../lib/validation';
 import type { GetProjectStatusRequest } from '../lib/validation';
 
-export const getProjectStatus = onCall<GetStatusRequest>(
+export const getProjectStatus = onCall<GetProjectStatusRequest>(
   {
     region: 'us-central1',
     memory: '512MiB',

@@ -35,20 +35,20 @@ export async function triggerCloudBuild(
           paths: ['build/app/outputs/flutter-apk/app-release.apk'],
         },
       },
-      timeout: '1800s',
+      timeout: { seconds: 1800 },
     },
   };
 
   try {
     const [operation] = await buildClient.createBuild(buildConfig);
-    const [response] = await operation.promise();
+    const [build] = await operation.promise();
 
     functions.logger.info('Cloud Build triggered', {
-      buildId: response.id,
+      buildId: build.id,
       projectId,
     });
 
-    return response.id!;
+    return build.id!;
   } catch (error: any) {
     functions.logger.error('Cloud Build trigger error', { error, projectId });
     throw error;
