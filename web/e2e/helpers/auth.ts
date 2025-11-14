@@ -1,15 +1,9 @@
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 
-/**
- * Helper functions for authentication in E2E tests
- */
 export class AuthHelper {
   constructor(private page: Page) {}
 
-  /**
-   * Login with test credentials
-   */
-  async login(email: string = 'test@example.com', password: string = 'password123') {
+  async login(email: string = 'test@example.com', password: string = 'password123'): Promise<void> {
     await this.page.goto('/login');
     await this.page.fill('input[name="email"]', email);
     await this.page.fill('input[name="password"]', password);
@@ -17,32 +11,36 @@ export class AuthHelper {
     await this.page.waitForURL('/dashboard', { timeout: 10000 });
   }
 
-  /**
-   * Sign up with new credentials
-   */
-  async signup(email: string, password: string) {
+  async signup(email: string, password: string, confirmPassword?: string): Promise<void> {
     await this.page.goto('/signup');
     await this.page.fill('input[name="email"]', email);
     await this.page.fill('input[name="password"]', password);
-    await this.page.fill('input[name="confirmPassword"]', password);
+    if (confirmPassword !== undefined) {
+      await this.page.fill('input[name="confirmPassword"]', confirmPassword);
+    } else {
+      await this.page.fill('input[name="confirmPassword"]', password);
+    }
     await this.page.click('button[type="submit"]');
     await this.page.waitForURL('/dashboard', { timeout: 10000 });
   }
 
-  /**
-   * Logout
-   */
-  async logout() {
-    await this.page.click('button:has-text("Logout")');
+  async logout(): Promise<void> {
+    await this.page.click('button:has-text("Logout"), button:has-text("Sign Out")');
     await this.page.waitForURL('/login', { timeout: 5000 });
   }
 
-  /**
-   * Check if user is logged in
-   */
   async isLoggedIn(): Promise<boolean> {
-    const url = this.page.url();
-    return !url.includes('/login') && !url.includes('/signup');
+    try {
+      // Check for user-specific elements that indicate logged-in state
+      const userIndicator = this.page.locator('[data-testid="user-menu"], [data-testid="user-avatar"], button:has-text("Logout")');
+      return await userIndicator.isVisible({ timeout: 2000 }).catch(() => false);
+    } catch {
+      return false;
+    }
+  }
+
+  async waitForAuthState(): Promise<void> {
+    // Wait for auth state to settle
+    await this.page.waitForTimeout(1000);
   }
 }
-

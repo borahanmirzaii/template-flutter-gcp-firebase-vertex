@@ -14,8 +14,10 @@ export default defineConfig({
       exclude: [
         'node_modules/',
         '__tests__/',
+        'e2e/',
         '*.config.ts',
         '.next/',
+        '**/*.d.ts',
       ],
       thresholds: {
         lines: 70,
