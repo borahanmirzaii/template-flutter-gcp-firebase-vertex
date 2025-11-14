@@ -1,0 +1,23 @@
+# Firebase Data Connect Configuration
+# Purpose: Configure Data Connect service, schema, and connectors
+# Effect: Enables GraphQL API generation and type-safe SDK generation
+# Decision: Use Firebase Data Connect for managed PostgreSQL with GraphQL
+
+specVersion: 'v1alpha'
+serviceId: 'flutty-core'
+location: 'us-central1'
+
+# Schema Configuration
+schema:
+  source: './schema'
+  datasource:
+    postgresql:
+      database: 'flutty-dc-sql'
+
+# Connector Configuration
+# Connector exposes queries and mutations as GraphQL API
+connectorConfig:
+  connectorId: 'flutty-connector'
+  queries: './queries.gql'
+  mutations: './mutations.gql'
+
