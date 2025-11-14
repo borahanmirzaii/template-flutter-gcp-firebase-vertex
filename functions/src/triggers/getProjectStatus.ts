@@ -2,11 +2,8 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { CloudBuildClient } from '@google-cloud/cloudbuild';
 import * as functions from 'firebase-functions/v2';
-
-interface GetStatusRequest {
-  projectId: string;
-  userId: string;
-}
+import { GetProjectStatusRequestSchema, validateRequest } from '../lib/validation';
+import type { GetProjectStatusRequest } from '../lib/validation';
 
 export const getProjectStatus = onCall<GetStatusRequest>(
   {
@@ -14,7 +11,9 @@ export const getProjectStatus = onCall<GetStatusRequest>(
     memory: '512MiB',
   },
   async (request) => {
-    const { projectId, userId } = request.data;
+    // Validate request data
+    const validatedData = validateRequest(GetProjectStatusRequestSchema, request.data);
+    const { projectId, userId } = validatedData;
 
     // Verify authentication
     if (!request.auth || request.auth.uid !== userId) {

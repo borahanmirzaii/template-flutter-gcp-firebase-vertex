@@ -2,11 +2,8 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { vertexAI } from '../services/vertexAI';
 import * as functions from 'firebase-functions/v2';
-
-interface GenerateEmbeddingsRequest {
-  projectId: string;
-  fileIds: string[];
-}
+import { GenerateEmbeddingsRequestSchema, validateRequest } from '../lib/validation';
+import type { GenerateEmbeddingsRequest } from '../lib/validation';
 
 export const generateEmbeddings = onCall<GenerateEmbeddingsRequest>(
   {
@@ -18,7 +15,9 @@ export const generateEmbeddings = onCall<GenerateEmbeddingsRequest>(
       throw new HttpsError('unauthenticated', 'User must be authenticated');
     }
 
-    const { projectId, fileIds } = request.data;
+    // Validate request data
+    const validatedData = validateRequest(GenerateEmbeddingsRequestSchema, request.data);
+    const { projectId, fileIds } = validatedData;
 
     try {
       const db = getFirestore();

@@ -4,12 +4,8 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { triggerCloudBuild } from '../services/cloudBuild';
 import { orchestrateAgents } from '../lib/agents';
 import { storageService } from '../services/storage';
-
-interface GenerateAppRequest {
-  projectId: string;
-  userInput: string;
-  userId: string;
-}
+import { GenerateAppRequestSchema, validateRequest } from '../lib/validation';
+import type { GenerateAppRequest } from '../lib/validation';
 
 export const generateApp = onCall<GenerateAppRequest>(
   {
@@ -19,7 +15,9 @@ export const generateApp = onCall<GenerateAppRequest>(
     maxInstances: 10,
   },
   async (request) => {
-    const { projectId, userInput, userId } = request.data;
+    // Validate request data
+    const validatedData = validateRequest(GenerateAppRequestSchema, request.data);
+    const { projectId, userInput, userId } = validatedData;
 
     // Verify authentication
     if (!request.auth) {

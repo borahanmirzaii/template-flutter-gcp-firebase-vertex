@@ -2,12 +2,8 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { getFirestore } from 'firebase-admin/firestore';
 import { storageService } from '../services/storage';
 import * as functions from 'firebase-functions/v2';
-
-interface GetBuildDownloadUrlRequest {
-  projectId: string;
-  buildId: string;
-  userId: string;
-}
+import { GetBuildDownloadUrlRequestSchema, validateRequest } from '../lib/validation';
+import type { GetBuildDownloadUrlRequest } from '../lib/validation';
 
 export const getBuildDownloadUrl = onCall<GetBuildDownloadUrlRequest>(
   {
@@ -15,7 +11,9 @@ export const getBuildDownloadUrl = onCall<GetBuildDownloadUrlRequest>(
     memory: '512MiB',
   },
   async (request) => {
-    const { projectId, buildId, userId } = request.data;
+    // Validate request data
+    const validatedData = validateRequest(GetBuildDownloadUrlRequestSchema, request.data);
+    const { projectId, buildId, userId } = validatedData;
 
     // Verify authentication
     if (!request.auth || request.auth.uid !== userId) {
