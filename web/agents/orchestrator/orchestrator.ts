@@ -173,7 +173,7 @@ export class OrchestratorAgent {
           1000
         ),
         agentConfig.timeout || 60000
-      );
+      ) as AgentResult<any>;
 
       // Track execution
       const duration = Date.now() - startTime;

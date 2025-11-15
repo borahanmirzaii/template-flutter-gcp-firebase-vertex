@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({
           success: true,
-          ...result.data,
+          ...(result.data || {}),
         });
       } catch (cfError: any) {
         console.error('Cloud Function error:', cfError);

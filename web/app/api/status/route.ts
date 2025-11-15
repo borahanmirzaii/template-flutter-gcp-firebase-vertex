@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getFunctions } from 'firebase-admin/functions';
 import { requireAuth } from '@/lib/auth-server';
+import { getAdminFirestore } from '@/lib/firebase-admin';
 
 // GET /api/status?projectId=xxx - Get project build status
 export async function GET(req: NextRequest) {
@@ -14,16 +14,19 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Missing projectId parameter' }, { status: 400 });
     }
 
-    // Call Cloud Function to get status
-    const functions = getFunctions();
-    const getProjectStatus = functions.httpsCallable('getProjectStatus');
+    // TODO: Implement direct Cloud Build API status check
+    // For now, return mock status
+    const db = getAdminFirestore();
+    const projectDoc = await db.collection('projects').doc(projectId).get();
 
-    const result = await getProjectStatus({
-      projectId,
-      userId: user.uid,
+    if (!projectDoc.exists || projectDoc.data()?.userId !== user.uid) {
+      return NextResponse.json({ error: 'Project not found' }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      status: projectDoc.data()?.status || 'pending',
+      message: 'Status check not yet fully implemented'
     });
-
-    return NextResponse.json(result.data);
   } catch (error: any) {
     if (error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

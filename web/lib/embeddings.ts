@@ -16,12 +16,15 @@ export async function getEmbedding(text: string): Promise<number[]> {
       location: process.env.GCP_REGION || 'us-central1',
     });
 
-    const model = vertexAI.preview.getGenerativeModel({
+    const model = vertexAI.getGenerativeModel({
       model: 'text-embedding-004',
+    }) as any;
+
+    const result = await model.embedContent({
+      content: { parts: [{ text }] },
+      taskType: 'RETRIEVAL_DOCUMENT',
     });
-    
-    const result = await model.embedContent(text);
-    return result.embedding.values; // 768-dimensional vector
+    return result.embedding?.values || []; // 768-dimensional vector
   } catch (error) {
     console.error('Failed to generate embedding:', error);
     throw error;

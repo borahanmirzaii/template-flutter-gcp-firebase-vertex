@@ -76,8 +76,8 @@ export function FileUpload({ projectId, folder, onUploadComplete, accept = '*' }
             className="hidden"
             id="file-upload"
           />
-          <label htmlFor="file-upload">
-            <Button as="span" disabled={uploading} className="w-full">
+          <label htmlFor="file-upload" className="cursor-pointer">
+            <span className={`inline-flex w-full items-center justify-center rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 ${uploading ? 'bg-gray-400 cursor-not-allowed' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}>
               {uploading ? (
                 <>
                   <LoadingSpinner size="sm" />
@@ -86,7 +86,7 @@ export function FileUpload({ projectId, folder, onUploadComplete, accept = '*' }
               ) : (
                 'Upload File'
               )}
-            </Button>
+            </span>
           </label>
         </div>
         

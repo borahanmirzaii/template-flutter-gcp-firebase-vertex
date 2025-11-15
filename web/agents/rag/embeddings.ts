@@ -25,9 +25,9 @@ export async function generateEmbedding(text: string): Promise<number[]> {
       location,
     });
 
-    const model = vertexAI.preview.getGenerativeModel({
+    const model = vertexAI.getGenerativeModel({
       model: 'text-embedding-004',
-    });
+    }) as any;
 
     const result = await model.embedContent({
       content: { parts: [{ text }] },

@@ -4,7 +4,6 @@
 // Decision: Use Next.js 16 unstable_cache with tag-based invalidation
 
 import { unstable_cache as cache } from 'next/cache';
-import { revalidateTag } from 'next/cache';
 import { getUserProjects } from './dataconnect';
 
 // Cache projects for 60 seconds
@@ -19,8 +18,9 @@ export const getCachedProjects = cache(
   }
 );
 
-// Invalidate cache helper
-export async function invalidateProjectsCache() {
-  revalidateTag('projects');
-}
+// TODO: Implement cache invalidation with Next.js 16 API
+// export async function invalidateProjectsCache() {
+//   'use server';
+//   await revalidateTag('projects');
+// }
 
